@@ -1,7 +1,7 @@
 { pkgs, ... }:
 
 {
-  boot.kernelPackages = pkgs.linuxKernel.packages.linux_latest;
+  boot.kernelPackages = pkgs.linuxKernel.packages.linux_6_18;
 
   boot.loader = {
     timeout = 2;
@@ -20,8 +20,8 @@
 
   boot.kernelParams = [
     "quiet"
-    "rd.systemd.show_status=3"
-    "systemd.show_status=3"
+    "rd.systemd.show_status=error"
+    "systemd.show_status=error"
     "consoleblank=180"
     "zswap.enabled=0"
   ];
