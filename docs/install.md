@@ -193,6 +193,12 @@ test -f system/default.nix && test -f home/default.nix
 {
   hostName = "zen";
   username = "k2tref";
+  consoleFont = "ter-116n";
+  git = {
+    name = "";
+    email = "";
+  };
+
   extraGroups = [ "wheel" "networkmanager" ];
   efiCanTouchVariables = false;
   systemStateVersion = "26.11";
@@ -270,6 +276,8 @@ swapoff "/dev/$vg/swap" &&
 
 ## Первая активация Home Manager
 
+В локальном `config/configuration.nix` заполни `git.name` и `git.email` для авторства коммитов. Токены и ключи в этот файл не нужны. Параметр `consoleFont` задаёт имя PSF-шрифта из пакетов системной консоли.
+
 После входа в установленную систему активируй Home Manager под своим пользователем. Из корня репозитория:
 
 ```bash
@@ -294,6 +302,12 @@ nix flake update home-manager home-nixpkgs &&
 ```
 
 Для воспроизводимости коммить `flake.lock` с теми ревизиями, которые проверил. Явный `path:` даёт Nix доступ к локальным файлам, исключённым из Git. [NixOS Manual](https://nixos.org/manual/nixos/stable/) · [Home Manager Manual](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
+
+## Добавление приложений
+
+Для системных приложений используй `system/apps/`, для пользовательских — `home/apps/`. Создай папку программы с `default.nix` и добавь её в список `imports` в `apps/default.nix` соответствующего уровня. Простому пакету достаточно `environment.systemPackages` или `home.packages`. Штатный конфиг программы и дополнительные скрипты можно хранить рядом.
+
+NetworkManager и его диспетчер лежат в `system/apps/networkmanager/`. Входящий SSH/SFTP обслуживает системный OpenSSH, а клиент SSH устанавливает Home Manager. Правила входящего доступа объявлены в `system/firewall.nix`.
 
 ## Для диска, целиком отданного NixOS
 

@@ -16,7 +16,7 @@ let
   };
 in
 {
-  services.udev.packages = [ pkgs.brightnessctl ];
+  systemd.tmpfiles.rules = [ "d /run/nixos-tty-lock 0700 root root -" ];
 
   systemd.sleep.settings.Sleep = {
     AllowSuspend = false;
@@ -26,11 +26,12 @@ in
   services.logind.settings.Login = {
     HandlePowerKey = "hibernate";
     HandleSuspendKey = "ignore";
-    HandleLidSwitch = "ignore";
-    HandleLidSwitchExternalPower = "ignore";
-    HandleLidSwitchDocked = "ignore";
+    HandleLidSwitch = "lock";
+    HandleLidSwitchExternalPower = "lock";
+    HandleLidSwitchDocked = "lock";
   };
 
+  # A bare TTY needs physlock in addition to the logind session signal.
   services.acpid = {
     enable = true;
     handlers.lid-close = {

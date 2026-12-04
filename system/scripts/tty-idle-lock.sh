@@ -1,4 +1,4 @@
-stamp=/run/nixos-tty/last-lock
+stamp=/run/nixos-tty-lock/last-lock
 now=$(date +%s)
 
 if systemctl is-active --quiet physlock.service; then
