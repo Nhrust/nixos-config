@@ -8,7 +8,7 @@ in
     ../config/hardware-configuration.nix
     ./boot.nix
     ./storage.nix
-    ./apps
+    ./apps/system-apps.nix
     ./firewall.nix
     ./console.nix
     ./power.nix

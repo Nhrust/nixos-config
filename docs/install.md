@@ -184,7 +184,7 @@ swapon --show
 # Пример для опубликованной ветки. Подставь её имя.
 git clone --branch ИМЯ_ВЕТКИ https://github.com/Nhrust/nixos-config.git /mnt/etc/nixos
 cd /mnt/etc/nixos
-test -f system/default.nix && test -f home/default.nix
+test -f system/system.nix && test -f home/home.nix
 ```
 
 Скопируй `config/configuration.example.nix` в `config/configuration.nix` и укажи параметры машины. На общей с Arch машине выставь `efiCanTouchVariables = false`. Limine запишет файлы на новый ESP, а EFI-запись создадим вручную под отдельным именем. Это важно, потому что штатный установщик ищет имеющуюся запись с именем `Limine` и может её заменить. [Установщик Limine в Nixpkgs](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/system/boot/loader/limine/limine-install.py)
@@ -305,7 +305,7 @@ nix flake update home-manager home-nixpkgs &&
 
 ## Добавление приложений
 
-Для системных приложений используй `system/apps/`, для пользовательских — `home/apps/`. Создай папку программы с `default.nix` и добавь её в список `imports` в `apps/default.nix` соответствующего уровня. Простому пакету достаточно `environment.systemPackages` или `home.packages`. Штатный конфиг программы и дополнительные скрипты можно хранить рядом.
+Для системных приложений используй `system/apps/`, для пользовательских — `home/apps/`. Создай папку программы и одноимённый Nix-модуль, например `home/apps/bat/bat.nix`. Добавь путь к модулю в `system/apps/system-apps.nix` или `home/apps/home-apps.nix`. Простому пакету достаточно `environment.systemPackages` или `home.packages`. Штатный конфиг программы и дополнительные скрипты можно хранить рядом.
 
 NetworkManager и его диспетчер лежат в `system/apps/networkmanager/`. Входящий SSH/SFTP обслуживает системный OpenSSH, а клиент SSH устанавливает Home Manager. Правила входящего доступа объявлены в `system/firewall.nix`.
 

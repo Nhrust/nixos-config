@@ -19,13 +19,13 @@
       nixosConfigurations.machine = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit machine; };
-        modules = [ ./system ];
+        modules = [ ./system/system.nix ];
       };
 
       homeConfigurations.user = home-manager.lib.homeManagerConfiguration {
         pkgs = home-nixpkgs.legacyPackages.${system};
         extraSpecialArgs = { inherit machine; };
-        modules = [ ./home ];
+        modules = [ ./home/home.nix ];
       };
 
       devShells.${system}.default = pkgs.mkShell {
