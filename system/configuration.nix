@@ -5,7 +5,7 @@
     ./hardware-configuration.nix
     ./boot.nix
     ./network.nix
-    ./remote-access.nix
+    ./ssh.nix
     ./firewall.nix
     ./console.nix
     ./power.nix

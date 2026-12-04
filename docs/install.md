@@ -356,7 +356,7 @@ cd /etc/nixos &&
 | Пользовательский пакет или переменная окружения | `home/home.nix` | `hs` |
 | Конфиги Fish, Neovim, tmux | `home/fish/`, `home/neovim/`, `home/tmux/` | `hs`, затем перечитать конфиг или перезапустить приложение |
 | Тема или частота обновления btop | Меню btop или `~/.config/btop/btop.conf` | Сохраняет приложение |
-| NetworkManager, SSH/SFTP через Tailscale, nftables | `system/network.nix`, `system/remote-access.nix`, `system/firewall.nix` | `ns` |
+| NetworkManager, SSH/SFTP через Tailscale, nftables | `system/network.nix`, `system/ssh.nix`, `system/firewall.nix` | `ns` |
 | Крышка, простой, блокировка и гибернация | `system/power.nix` | `ns` |
 
 `ns` и `hs` берут конфигурацию из `/etc/nixos` независимо от текущего каталога. После успешной пересборки они чистят старые поколения своего профиля. Что сохраняется и как запустить очистку вручную, описано в [гайде восстановления](recovery.md#очистка-поколений).
