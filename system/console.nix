@@ -2,10 +2,10 @@
 
 {
   console = {
-    inherit (import ../lang.nix) keyMap;
+    inherit (import ../config/lang.nix) keyMap;
     font = "ter-116n";
     earlySetup = true;
-    colors = (import ../palette.nix).console;
+    colors = (import ../config/palette.nix).console;
     packages = [ pkgs.terminus_font ];
   };
 

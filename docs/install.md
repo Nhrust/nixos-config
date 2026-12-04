@@ -187,7 +187,7 @@ cd /mnt/etc/nixos
 test -f system/default.nix && test -f home/default.nix
 ```
 
-Создай локальный `configuration.nix`. На общей с Arch машине выставь `efiCanTouchVariables = false`. Limine запишет файлы на новый ESP, а EFI-запись создадим вручную под отдельным именем. Это важно, потому что штатный установщик ищет имеющуюся запись с именем `Limine` и может её заменить. [Установщик Limine в Nixpkgs](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/system/boot/loader/limine/limine-install.py)
+Скопируй `config/configuration.example.nix` в `config/configuration.nix` и укажи параметры машины. На общей с Arch машине выставь `efiCanTouchVariables = false`. Limine запишет файлы на новый ESP, а EFI-запись создадим вручную под отдельным именем. Это важно, потому что штатный установщик ищет имеющуюся запись с именем `Limine` и может её заменить. [Установщик Limine в Nixpkgs](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/system/boot/loader/limine/limine-install.py)
 
 ```nix
 {
@@ -203,8 +203,8 @@ test -f system/default.nix && test -f home/default.nix
 Сгенерируй описание оборудования. Если файл уже есть, сначала сохрани нужные локальные настройки.
 
 ```bash
-nixos-generate-config --root /mnt --show-hardware-config > hardware-configuration.nix.new &&
-  mv hardware-configuration.nix.new hardware-configuration.nix
+nixos-generate-config --root /mnt --show-hardware-config > config/hardware-configuration.nix.new &&
+  mv config/hardware-configuration.nix.new config/hardware-configuration.nix
 cryptsetup luksUUID "$cryptpart"
 ```
 
@@ -214,7 +214,7 @@ cryptsetup luksUUID "$cryptpart"
 boot.initrd.luks.devices."zen-crypt".device = "/dev/disk/by-uuid/<UUID-LUKS>";
 ```
 
-В `hardware-configuration.nix` проверь четыре точки монтирования, Btrfs-подтома и `swapDevices`. В `swapDevices` должен остаться только LV новой системы. `boot.resumeDevice` из `system/storage.nix` уже указывает на `/dev/zen-nix/swap` по имени хоста. [Исходник генератора NixOS](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/installer/tools/nixos-generate-config.pl)
+В `config/hardware-configuration.nix` проверь четыре точки монтирования, Btrfs-подтома и `swapDevices`. В `swapDevices` должен остаться только LV новой системы. `boot.resumeDevice` из `system/storage.nix` уже указывает на `/dev/zen-nix/swap` по имени хоста. [Исходник генератора NixOS](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/installer/tools/nixos-generate-config.pl)
 
 ## 8. Собрать и установить
 
@@ -266,7 +266,34 @@ swapoff "/dev/$vg/swap" &&
   reboot
 ```
 
-Убери флешку при перезагрузке. В меню UEFI можно явно выбрать `NixOS zen`. На первом запуске ожидаются запрос парольной фразы LUKS и вход `k2tref` в TTY. Standalone Home Manager активируется после входа по командам из README.
+Убери флешку при перезагрузке. В меню UEFI можно явно выбрать `NixOS zen`. На первом запуске ожидаются запрос парольной фразы LUKS и вход `k2tref` в TTY. Standalone Home Manager активируется отдельно после входа.
+
+## Первая активация Home Manager
+
+После входа в установленную систему активируй Home Manager под своим пользователем. Из корня репозитория:
+
+```bash
+nix build 'path:.#homeConfigurations.user.activationPackage' &&
+  ./result/activate
+```
+
+Пользовательские инструменты, включая Fish и Neovim, появятся после этой активации. Чтобы Bash передал вход в Fish, выйди из сессии и войди снова. Подключение устройства к Tailscale выполняется вручную.
+
+## Раздельное обновление
+
+Из корня репозитория:
+
+```bash
+nix flake update nixpkgs &&
+  sudo nixos-rebuild switch --flake 'path:.#machine'
+```
+
+```bash
+nix flake update home-manager home-nixpkgs &&
+  home-manager switch --flake 'path:.#user'
+```
+
+Для воспроизводимости коммить `flake.lock` с теми ревизиями, которые проверил. Явный `path:` даёт Nix доступ к локальным файлам, исключённым из Git. [NixOS Manual](https://nixos.org/manual/nixos/stable/) · [Home Manager Manual](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
 
 ## Для диска, целиком отданного NixOS
 

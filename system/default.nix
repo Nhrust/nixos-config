@@ -1,11 +1,11 @@
 { machine, ... }:
 
 let
-  lang = import ../lang.nix;
+  lang = import ../config/lang.nix;
 in
 {
   imports = [
-    ../hardware-configuration.nix
+    ../config/hardware-configuration.nix
     ./boot.nix
     ./storage.nix
     ./network.nix

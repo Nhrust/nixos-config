@@ -1,3 +1,5 @@
+/config/configuration.nix
+/config/hardware-configuration.nix
 /configuration.nix
 /hardware-configuration.nix
 /result

@@ -5,7 +5,7 @@
     inherit (machine) username;
     homeDirectory = "/home/${machine.username}";
     stateVersion = machine.homeStateVersion;
-    sessionVariables = import ../../environment.nix;
+    sessionVariables = import ../../config/environment.nix;
     packages = [ pkgs.nerd-fonts.terminess-ttf ];
   };
 
