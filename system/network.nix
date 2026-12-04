@@ -10,11 +10,6 @@ in
 {
   systemd.tmpfiles.rules = [ "d /run/nixos-tty 0755 root root -" ];
 
-  services.tailscale = {
-    enable = true;
-    openFirewall = false;
-  };
-
   networking.networkmanager = {
     enable = true;
     dispatcherScripts = [

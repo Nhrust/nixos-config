@@ -28,19 +28,30 @@ df -h /nix /boot
 
 Пропусти удаление для профиля, где осталось два поколения или меньше. Удалённые поколения исчезнут из списка отката. Результаты сборок и другие профили продолжают удерживать файлы, на которые ещё ссылаются.
 
-## Если обновляешь предыдущую структуру репозитория
+## Переход на одну рабочую копию в /etc/nixos
 
-Перенеси локальный `config/configuration.nix` в `config/machine.nix`, если новый файл ещё не создан. `config/hardware-configuration.nix` остаётся на месте. Перенеси свой список системных пакетов из `config/packages.nix` в `system/configuration.nix`, а пользовательский список — в `home/home.nix`. Локальные правки в Fish, tmux и Neovim перенеси в соответствующие папки `home/files/`.
+Примени патч в актуальной рабочей копии. Перенеси её локальные файлы `config/machine.nix` и `config/hardware-configuration.nix` в `system/`. Если файл машины ещё называется `config/configuration.nix`, перенеси его как `system/machine.nix`. Сверь значения, если файлы в `system/` уже есть. Локальные правки в Fish, tmux и Neovim перенеси в папки `home/fish/`, `home/tmux/` и `home/neovim/`.
 
-Имена уже созданных дисков, маппера, LVM и подтомов остаются такими же, как при установке. Система читает фактические точки монтирования и swap из аппаратного конфига. Если ранее вручную добавлял службу ранней подсветки в аппаратный конфиг, можно оставить её там и пропустить параметры `earlyKeyboardBacklight` в `config/machine.nix`.
-
-Из рабочей копии сначала проверь сборку системы, затем примени обе части:
+Если ты редактировал репозиторий в `~/nixos-config`, сохрани установочную копию и перенеси обновлённый репозиторий в `/etc/nixos`. Этот блок рассчитан на машину, где существуют обе копии. Выполни его под своим административным пользователем:
 
 ```bash
-sudo nixos-rebuild build --flake 'path:.#machine'
-sudo nixos-rebuild switch --flake 'path:.#machine'
-home-manager switch --flake 'path:.#user'
+test -f "$HOME/nixos-config/system/machine.nix" &&
+  test -f "$HOME/nixos-config/system/hardware-configuration.nix" &&
+  backup=$(sudo mktemp -d /etc/nixos-backup.XXXXXX) &&
+  sudo mv -- /etc/nixos "$backup/nixos" &&
+  sudo cp -a -- "$HOME/nixos-config" /etc/nixos &&
+  sudo chown -R -- "$(id -u):$(id -g)" /etc/nixos
 ```
+
+Если рабочая копия уже в `/etc/nixos`, достаточно обновить её файлы. Система читает фактические точки монтирования и swap из аппаратного конфига. Если служба ранней подсветки уже описана там вручную, оставь `earlyKeyboardBacklight` в `system/machine.nix` незаполненным.
+
+```bash
+sudo nixos-rebuild build --flake 'path:/etc/nixos#machine' &&
+  sudo nixos-rebuild switch --flake 'path:/etc/nixos#machine' &&
+  home-manager switch --flake 'path:/etc/nixos#user'
+```
+
+После проверки используй для правок и обновлений `/etc/nixos`.
 
 ## Открыть систему с live USB
 
@@ -77,15 +88,13 @@ findmnt -R /mnt
 
 ## Пересобрать загрузочное поколение
 
-Проверь UUID LUKS и дисковый swap в `config/hardware-configuration.nix`, а также устройство в `/mnt/boot`. Используй рабочую копию с актуальными правками. До её создания подходит `/mnt/etc/nixos`.
+Проверь UUID LUKS и дисковый swap в `/mnt/etc/nixos/system/hardware-configuration.nix`, а также устройство в `/mnt/boot`. При монтировании установленной системы в `/mnt` её рабочая копия доступна в `/mnt/etc/nixos`.
 
 ```bash
-read -r -p 'Путь к репозиторию, например /mnt/etc/nixos: ' repo
-test -f "$repo/flake.nix" &&
-  nix --extra-experimental-features 'nix-command flakes' build \
-    --no-link --no-update-lock-file \
-    "path:$repo#nixosConfigurations.machine.config.system.build.toplevel" &&
-  nixos-install --root /mnt --flake "path:$repo#machine" --no-root-passwd
+nix --extra-experimental-features 'nix-command flakes' build \
+  --no-link --no-update-lock-file \
+  'path:/mnt/etc/nixos#nixosConfigurations.machine.config.system.build.toplevel' &&
+  nixos-install --root /mnt --flake 'path:/mnt/etc/nixos#machine' --no-root-passwd
 ```
 
 Если загрузчик есть на нужном ESP, а UEFI-запись пропала, восстанови её [по шагу с efibootmgr](install.md#9-добавить-запись-uefi-и-перезагрузиться).

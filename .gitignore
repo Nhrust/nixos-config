@@ -1,3 +1,5 @@
+/system/machine.nix
+/system/hardware-configuration.nix
 /config/machine.nix
 /config/configuration.nix
 /config/hardware-configuration.nix

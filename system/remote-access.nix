@@ -1,6 +1,11 @@
 { machine, ... }:
 
 {
+  services.tailscale = {
+    enable = true;
+    openFirewall = false;
+  };
+
   services.openssh = {
     enable = true;
     ports = [ 9728 ];

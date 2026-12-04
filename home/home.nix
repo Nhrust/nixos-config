@@ -1,17 +1,26 @@
-{ lib, machine, pkgs, ... }:
+{ config, lib, machine, pkgs, ... }:
 
+let
+  editor = "nvim";
+  battery = pkgs.writeShellScriptBin "tmux-battery-status" (
+    builtins.readFile ./tmux/battery-status.sh
+  );
+  status = pkgs.writeShellApplication {
+    name = "tmux-status";
+    runtimeInputs = [ battery ];
+    text = builtins.readFile ./tmux/status.sh;
+  };
+in
 {
-  imports = [
-    ./fish.nix
-    ./neovim.nix
-    ./tmux.nix
-  ];
-
   home = {
     inherit (machine) username;
     homeDirectory = "/home/${machine.username}";
     stateVersion = machine.homeStateVersion;
-    sessionVariables = import ../config/environment.nix;
+    sessionVariables = {
+      EDITOR = editor;
+      VISUAL = editor;
+      SUDO_EDITOR = editor;
+    };
 
     # Add packages with regular, editable application configs here.
     packages = with pkgs; [
@@ -26,7 +35,7 @@
       (writeShellApplication {
         name = "zen-doctor";
         runtimeInputs = [ coreutils util-linux ];
-        text = builtins.readFile ./files/zen-doctor.sh;
+        text = builtins.readFile ./zen-doctor.sh;
       })
     ];
   };
@@ -35,6 +44,40 @@
 
   programs = {
     home-manager.enable = true;
+
+    fish = {
+      enable = true;
+      shellAbbrs = import ./fish/abbreviations.nix;
+      interactiveShellInit = builtins.readFile ./fish/interactive.fish;
+    };
+
+    bash = {
+      enable = true;
+      initExtra = builtins.replaceStrings
+        [ "@fish@" ]
+        [ "${config.programs.fish.package}/bin/fish" ]
+        (builtins.readFile ./fish/login.bash);
+    };
+
+    neovim = {
+      enable = true;
+      plugins = [ pkgs.vimPlugins.nvim-autopairs ];
+      initLua = lib.concatMapStringsSep "\n" builtins.readFile [
+        ./neovim/init.lua
+        ./neovim/last-position.lua
+        ./neovim/langmap.lua
+      ];
+    };
+
+    tmux = {
+      enable = true;
+      shell = "${config.programs.fish.package}/bin/fish";
+      keyMode = "vi";
+      extraConfig = builtins.replaceStrings
+        [ "@status@" ]
+        [ "${status}/bin/tmux-status" ]
+        (builtins.readFile ./tmux/tmux.conf);
+    };
 
     fzf = {
       enable = true;

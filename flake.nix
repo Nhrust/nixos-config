@@ -12,7 +12,7 @@
   outputs = { nixpkgs, home-nixpkgs, home-manager, ... }:
     let
       system = "x86_64-linux";
-      machine = import ./config/machine.nix;
+      machine = import ./system/machine.nix;
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {

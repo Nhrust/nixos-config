@@ -161,7 +161,7 @@ findmnt -R /mnt
 swapon --show
 ```
 
-Проверь, что в `/mnt/boot` смонтирован **новый** ESP. Параметр `compress=zstd` уже есть в `system/storage.nix` и сохраняется после установки. [Опции монтирования Btrfs](https://btrfs.readthedocs.io/en/latest/ch-mount-options.html)
+Проверь, что в `/mnt/boot` смонтирован **новый** ESP. Параметр `compress=zstd` уже есть в `system/boot.nix` и сохраняется после установки. [Опции монтирования Btrfs](https://btrfs.readthedocs.io/en/latest/ch-mount-options.html)
 
 ## 7. Подготовить конфиги
 
@@ -177,15 +177,15 @@ test -f system/configuration.nix && test -f home/home.nix
 Создай локальный файл машины. Задай в нём имя компьютера и пользователя. Шаблон использует ручную регистрацию отдельной записи UEFI. `efiCanTouchVariables = false` позволяет Limine установить файлы на новый ESP, а запись мы создадим после установки. [Установщик Limine в Nixpkgs](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/modules/system/boot/loader/limine/limine-install.py)
 
 ```bash
-cp -n config/machine.example.nix config/machine.nix
-nano config/machine.nix
+cp -n system/machine.example.nix system/machine.nix
+nano system/machine.nix
 ```
 
 Сгенерируй описание оборудования. Если файл уже есть, сначала сохрани нужные локальные настройки.
 
 ```bash
-nixos-generate-config --root /mnt --show-hardware-config > config/hardware-configuration.nix.new &&
-  mv config/hardware-configuration.nix.new config/hardware-configuration.nix
+nixos-generate-config --root /mnt --show-hardware-config > system/hardware-configuration.nix.new &&
+  mv system/hardware-configuration.nix.new system/hardware-configuration.nix
 cryptsetup luksUUID "$cryptpart"
 ```
 
@@ -195,7 +195,7 @@ cryptsetup luksUUID "$cryptpart"
 boot.initrd.luks.devices.cryptroot.device = "/dev/disk/by-uuid/<UUID-LUKS>";
 ```
 
-Если генератор уже создал такую запись, проверь UUID. Для `/boot` сверяй UUID нового FAT-раздела. В `swapDevices` оставь только новый дисковый LV. При одном таком устройстве `resume=` берётся из этой же записи. Если используешь несколько дисковых swap-устройств, явно укажи `resumeDevice` в `config/machine.nix`. [Исходник генератора NixOS](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/modules/installer/tools/nixos-generate-config.pl)
+Если генератор уже создал такую запись, проверь UUID. Для `/boot` сверяй UUID нового FAT-раздела. В `swapDevices` оставь только новый дисковый LV. При одном таком устройстве `resume=` берётся из этой же записи. Если используешь несколько дисковых swap-устройств, явно укажи `resumeDevice` в `system/machine.nix`. [Исходник генератора NixOS](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/modules/installer/tools/nixos-generate-config.pl)
 
 Для клавиатуры с ранней подсветкой есть необязательный блок `earlyKeyboardBacklight`. Это настройка этого репозитория: служба systemd в initrd запускается до запроса LUKS и выставляет уровень через интерфейс LED ядра. Заполняй блок только для устройства с известным именем LED и драйвером. [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html) · [Интерфейс LED ядра](https://docs.kernel.org/leds/leds-class.html)
 
@@ -213,10 +213,10 @@ nix --extra-experimental-features 'nix-command flakes' build \
 nixos-install --flake 'path:/mnt/etc/nixos#machine' --no-root-passwd
 ```
 
-После установки введи имя пользователя из `config/machine.nix` и назначь ему пароль. Команда проверит наличие учётной записи в установленной системе.
+После установки введи имя пользователя из `system/machine.nix` и назначь ему пароль. Команда проверит наличие учётной записи в установленной системе.
 
 ```bash
-read -r -p 'Пользователь из config/machine.nix: ' nixos_user
+read -r -p 'Пользователь из system/machine.nix: ' nixos_user
 if [[ $nixos_user =~ ^[a-z_][a-z0-9_-]*$ ]]; then
   nixos-enter --root /mnt -c "getent passwd '$nixos_user' && passwd '$nixos_user'"
 fi
@@ -261,23 +261,16 @@ swapoff /dev/vg/swap &&
 
 После первого входа выполни команды под своим пользователем. Если нужно подключить Wi‑Fi, выбери сеть через `nmcli device wifi list` и подключись командой `nmcli --ask device wifi connect "ИМЯ_СЕТИ"`. Проверь DNS через `getent hosts github.com`. [NetworkManager](https://www.networkmanager.dev/docs/api/latest/nmcli-examples.html)
 
-Создай рабочую копию в домашней папке из того же дерева, которым устанавливалась система. Копия включает локальные `config/machine.nix` и `config/hardware-configuration.nix`.
+Рабочая копия уже лежит в `/etc/nixos`. Один раз передай её своему административному пользователю, чтобы он мог редактировать файлы, пользоваться Git и обновлять `flake.lock` без `sudo`. Команды выполняй из своей учётной записи, которой доверена системная пересборка.
 
 ```bash
-repo="$HOME/nixos-config"
-test ! -e "$repo" && test ! -L "$repo" &&
-  sudo cp -a -- /etc/nixos "$repo" &&
-  sudo chown -R -- "$(id -u):$(id -g)" "$repo"
-```
-
-Если каталог уже есть, сначала сверь его содержимое и перенеси только недостающие локальные файлы. Дальше и системную сборку, и Home Manager запускай из этой рабочей копии. В `config/machine.nix` можно заполнить `git.name` и `git.email`. `consoleFont` задаёт имя PSF-шрифта из пакетов системной консоли.
-
-```bash
-cd "$HOME/nixos-config" &&
-  nix run 'path:.#home-manager' -- switch --flake 'path:.#user'
+sudo chown -R -- "$(id -u):$(id -g)" /etc/nixos
+nix run 'path:/etc/nixos#home-manager' -- switch --flake 'path:/etc/nixos#user'
 ```
 
 Команда запускает Home Manager из ревизии в `flake.lock` и применяет профиль `user`. Выйди из сессии и войди снова, чтобы интерактивный вход перешёл из Bash в Fish. [Standalone Home Manager](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
+
+В `system/machine.nix` можно заполнить `git.name` и `git.email`. Домашние настройки приложений читаются из `~/.config`, как обычно.
 
 ## Проверка после первой загрузки
 
@@ -330,36 +323,38 @@ cd "$HOME/nixos-config" &&
 
 ## Раздельное обновление
 
-Из корня репозитория:
+Из рабочей копии в `/etc/nixos`:
 
 ```bash
-nix flake update nixpkgs &&
-  sudo nixos-rebuild switch --flake 'path:.#machine'
+cd /etc/nixos &&
+  nix flake update nixpkgs &&
+  sudo nixos-rebuild switch --flake 'path:/etc/nixos#machine'
 ```
 
 ```bash
-nix flake update home-manager home-nixpkgs &&
-  home-manager switch --flake 'path:.#user'
+cd /etc/nixos &&
+  nix flake update home-manager home-nixpkgs &&
+  home-manager switch --flake 'path:/etc/nixos#user'
 ```
 
-Для воспроизводимости коммить `flake.lock` с теми ревизиями, которые проверил. Явный `path:` даёт Nix доступ к локальным файлам, исключённым из Git. [NixOS Manual](https://nixos.org/manual/nixos/stable/) · [Home Manager Manual](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
+Для воспроизводимости коммить `flake.lock` с проверенными ревизиями. Явный `path:` даёт Nix доступ к локальным файлам машины, исключённым из Git. [NixOS Manual](https://nixos.org/manual/nixos/stable/) · [Home Manager Manual](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
 
 ## Где менять конфиги
 
-| Задача | Файл | Как применить |
+| Задача | Файл или каталог | Как применить |
 |---|---|---|
-| Имя машины, пользователь, группы, настройки Git | `config/machine.nix` | `ns` для системы, `hs` для Git |
-| Оборудование, UUID и точки монтирования | `config/hardware-configuration.nix` | `ns`, затем перезагрузка для изменений загрузки |
-| Локали и раскладка | `config/lang.nix` | `ns` |
+| Имя машины, пользователь, группы, настройки Git | `system/machine.nix` | `ns` для системы, `hs` для Git |
+| Оборудование, UUID и точки монтирования | `system/hardware-configuration.nix` | `ns`, затем перезагрузка для изменений загрузки |
+| Limine, ядро, swap и подсветка до LUKS | `system/boot.nix` | `ns`, затем перезагрузка |
+| Локали, раскладка, шрифт и цвета | `system/console.nix`, цвета в `system/palette.nix` | `ns` |
 | Системный пакет | `environment.systemPackages` в `system/configuration.nix` | `ns` |
-| Пользовательский пакет | `home.packages` в `home/home.nix` | `hs` |
-| Конфиги Fish, Neovim, tmux | `home/files/` | `hs`, затем перечитать конфиг или перезапустить приложение |
+| Пользовательский пакет или переменная окружения | `home/home.nix` | `hs` |
+| Конфиги Fish, Neovim, tmux | `home/fish/`, `home/neovim/`, `home/tmux/` | `hs`, затем перечитать конфиг или перезапустить приложение |
 | Тема или частота обновления btop | Меню btop или `~/.config/btop/btop.conf` | Сохраняет приложение |
-| NetworkManager / Tailscale, SSH, nftables | `system/network.nix`, `system/ssh.nix`, `system/firewall.nix` | `ns` |
+| NetworkManager, SSH/SFTP через Tailscale, nftables | `system/network.nix`, `system/remote-access.nix`, `system/firewall.nix` | `ns` |
+| Крышка, простой, блокировка и гибернация | `system/power.nix` | `ns` |
 
-Для команд `ns` и `hs` из Fish рабочая копия должна лежать в `~/nixos-config`. Из другого пути используй полные команды из раздела про обновление.
-
-Как оставить два поколения и освободить место, описано в [гайде восстановления](recovery.md#очистка-поколений).
+`ns` и `hs` берут конфигурацию из `/etc/nixos` независимо от текущего каталога. Как оставить два поколения и освободить место, описано в [гайде восстановления](recovery.md#очистка-поколений).
 
 ## Для диска, целиком отданного NixOS
 
