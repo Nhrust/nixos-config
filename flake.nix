@@ -12,14 +12,14 @@
   outputs = { nixpkgs, home-nixpkgs, home-manager, ... }:
     let
       system = "x86_64-linux";
-      machine = import ./config/configuration.nix;
+      machine = import ./config/machine.nix;
       pkgs = nixpkgs.legacyPackages.${system};
     in
     {
       nixosConfigurations.machine = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit machine; };
-        modules = [ ./system/system.nix ];
+        modules = [ ./system/configuration.nix ];
       };
 
       homeConfigurations.user = home-manager.lib.homeManagerConfiguration {
@@ -27,6 +27,8 @@
         extraSpecialArgs = { inherit machine; };
         modules = [ ./home/home.nix ];
       };
+
+      packages.${system}.home-manager = home-manager.packages.${system}.home-manager;
 
       devShells.${system}.default = pkgs.mkShell {
         packages = [ pkgs.git ];

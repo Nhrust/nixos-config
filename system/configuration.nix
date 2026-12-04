@@ -1,4 +1,4 @@
-{ machine, ... }:
+{ machine, pkgs, ... }:
 
 let
   lang = import ../config/lang.nix;
@@ -8,9 +8,11 @@ in
     ../config/hardware-configuration.nix
     ./boot.nix
     ./storage.nix
-    ./apps/system-apps.nix
+    ./network.nix
+    ./ssh.nix
     ./firewall.nix
     ./console.nix
+    ./keyboard-backlight.nix
     ./power.nix
     ./tty-lock.nix
   ];
@@ -25,6 +27,9 @@ in
     isNormalUser = true;
     inherit (machine) extraGroups;
   };
+
+  environment.systemPackages = with pkgs; [ git ];
+  services.udev.packages = [ pkgs.brightnessctl ];
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   system.stateVersion = machine.systemStateVersion;

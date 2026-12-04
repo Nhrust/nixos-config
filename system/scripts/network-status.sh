@@ -8,7 +8,7 @@ status=$(awk '
     /^(ethernet|802-3-ethernet)$/ { lan = 1 }
     /^(wifi|802-11-wireless)$/   { wifi = 1 }
     END {
-        if (lan && wifi) print "LAN + WIFI"
+        if (lan && wifi) print "LAN+WIFI"
         else if (lan) print "LAN"
         else if (wifi) print "WIFI"
         else print "Offline"

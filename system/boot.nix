@@ -11,7 +11,7 @@
       enable = true;
       enableEditor = false;
       efiInstallAsRemovable = false;
-      maxGenerations = 3;
+      maxGenerations = 2;
       extraConfig = "quiet: yes";
     };
   };

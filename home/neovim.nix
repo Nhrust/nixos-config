@@ -5,9 +5,9 @@
     enable = true;
     plugins = [ pkgs.vimPlugins.nvim-autopairs ];
     initLua = lib.concatMapStringsSep "\n" builtins.readFile [
-      ./init.lua
-      ./last-position.lua
-      ./langmap.lua
+      ./files/neovim/init.lua
+      ./files/neovim/last-position.lua
+      ./files/neovim/langmap.lua
     ];
   };
 }

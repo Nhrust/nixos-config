@@ -1,19 +1,19 @@
-# Установка NixOS 26.11 рядом с Arch
+# Установка NixOS 26.11
 
-Ручная установка на x86_64 с UEFI и существующей таблицей GPT. Для NixOS нужны два новых раздела в нераспределённой области диска. Дальше используется пример `zen` и пользователь `k2tref`. Команды рассчитаны на Bash. Из Fish сначала запусти `bash` отдельной командой.
+Ручная установка на x86_64 в режиме UEFI. Подходит для отдельного диска и для установки рядом с другой ОС в свободную область GPT. Команды рассчитаны на Bash. Имена LUKS и LVM взяты из [примера NixOS Wiki](https://wiki.nixos.org/wiki/Full_Disk_Encryption#LVM_on_LUKS). Для параметров загрузки используется имя `cryptroot` из конфигурации initrd в этом примере.
 
-| Назначение | Имя | Размер |
+| Назначение | Устройство или имя | Размер |
 |---|---|---|
-| Новый ESP в `/boot` | GPT `zen-esp`, FAT32 `ZEN-EFI` | 1 ГиБ |
-| Новый раздел LUKS2 | GPT и маппер `zen-crypt`, метка `ZEN-CRYPT` | Остальное выделенное место |
-| LVM-группа внутри LUKS | `zen-nix` | Объём контейнера |
-| LV для гибернации | `swap`, метка `ZEN-SWAP` | По объёму RAM и доступному месту |
-| Основной LV | `main`, метка Btrfs `ZEN-MAIN` | Остаток группы |
-| Подтома Btrfs | `root`, `home` и `nix` | Общий пул места |
+| ESP для `/boot` | Раздел типа EFI System, FAT32 | 1 ГиБ |
+| Контейнер LUKS2 | Раздел типа Linux LUKS, маппер `cryptroot` | Выделенная область за вычетом ESP |
+| Группа LVM | `vg` | Внутри LUKS |
+| LV для гибернации | `/dev/vg/swap` | По объёму RAM и доступному месту |
+| Основной LV с Btrfs | `/dev/vg/root` | Остаток LVM |
+| Подтома Btrfs | `root`, `home`, `nix` | Для `/`, `/home`, `/nix` |
 
 ## 1. Скачать и сверить ISO
 
-После официальной публикации выбери **Minimal, 64-bit Intel/AMD**. Возьми прямую ссылку на конкретный ISO и его SHA-256 с одной страницы релиза. Приглашение `read` принимает ссылку и 64 символа хеша. [Загрузка NixOS](https://nixos.org/download/#nixos-iso) · [Каталог релизов](https://releases.nixos.org/?prefix=nixos/26.11/)
+Выбери **Minimal, 64-bit Intel/AMD**. Возьми прямую ссылку на конкретный ISO и его SHA-256 с одной страницы релиза. Приглашение `read` принимает ссылку и 64 символа хеша. [Загрузка NixOS](https://nixos.org/download/#nixos-iso) · [Каталог релизов](https://releases.nixos.org/?prefix=nixos/26.11/)
 
 ```bash
 read -r -p 'URL конкретного ISO: ' iso_url
@@ -51,10 +51,10 @@ sudo -i
 test -d /sys/firmware/efi/efivars
 efibootmgr -v
 fdisk -l
-lsblk -o PATH,SIZE,MODEL,SERIAL,TYPE,FSTYPE,PARTLABEL,MOUNTPOINTS
+lsblk -o PATH,SIZE,MODEL,SERIAL,TYPE,FSTYPE,MOUNTPOINTS
 ```
 
-Запиши текущий `BootOrder` и номера EFI-записей Arch. Перед изменением GPT сохрани данные Arch и его ESP на отдельный носитель.
+При установке рядом с другой ОС полностью выключи её, завершив гибернацию, если она была активна. Перед изменением GPT сохрани её данные и файлы ESP, запиши `BootOrder` и номера существующих записей UEFI.
 
 Для проводного подключения DHCP обычно уже настроил сеть. Для WPA-PSK на минимальном ISO открой `wpa_cli`. Используй номер, возвращённый `add_network`. [Руководство NixOS по Wi-Fi](https://nixos.org/manual/nixos/stable/#sec-wireless)
 
@@ -75,17 +75,17 @@ ip route
 getent hosts cache.nixos.org
 ```
 
-Выбери внутренний диск целиком. Проверь **нераспределённое место GPT**. Если его нет, остановись на этом шаге. Уменьшение разделов Arch зависит от его файловой системы и схемы шифрования. [Руководство util-linux](https://man7.org/linux/man-pages/man8/sfdisk.8.html)
+Выбери внутренний диск целиком. Для установки рядом с другой ОС проверь **нераспределённое место GPT**. Если его нет, остановись: безопасное уменьшение раздела зависит от его файловой системы и шифрования. На новом пустом диске GPT можно создать на следующем шаге. [Руководство util-linux](https://man7.org/linux/man-pages/man8/sfdisk.8.html)
 
 ```bash
 read -r -p 'Внутренний диск целиком, например /dev/nvme0n1: ' disk
 fdisk -l "$disk"
 sfdisk --list-free "$disk"
-lsblk -o PATH,SIZE,FSTYPE,PARTLABEL,MOUNTPOINTS -- "$disk"
+lsblk -o PATH,SIZE,FSTYPE,MOUNTPOINTS -- "$disk"
 free -h
 ```
 
-Сохрани вывод `sfdisk --dump "$disk"` на отдельном носителе. Для swap с гибернацией отправная точка — объём RAM, округлённый вверх. В этой же области должны поместиться ESP и Btrfs.
+Если на диске уже есть таблица разделов, сохрани вывод `sfdisk --dump "$disk"` на отдельном носителе. Для swap с гибернацией отправная точка — объём RAM, округлённый вверх. В этой же области должны поместиться ESP и Btrfs.
 
 ## 4. Создать разделы в fdisk
 
@@ -93,69 +93,56 @@ free -h
 fdisk "$disk"
 ```
 
-1. `p` — зафиксируй номера, начало и конец старых разделов. Таблица должна быть GPT.
+1. `p` — зафиксируй номера и границы имеющихся разделов. Команда `g` нужна только на пустом диске или когда ты сознательно отдаёшь выбранный диск целиком NixOS. Она создаёт новую GPT. Для установки рядом используй существующую GPT.
 2. `F` — проверь границы свободного промежутка.
 3. `n` — создай ESP в этом промежутке. Размер `+1G`. Командой `t` назначь новому разделу тип **EFI System**.
-4. `n` — создай раздел LUKS в оставшейся выделенной области. Командой `t` назначь тип **Linux LUKS**. `L` показывает список типов.
+4. `n` — создай раздел LUKS в оставшейся выделенной области. Если часть свободного места хочешь оставить, явно укажи размер через `+…G` или последний сектор. Командой `t` назначь тип **Linux LUKS**. `L` показывает список типов.
 5. `p` — сравни границы всех старых разделов с первой распечаткой. При расхождениях выходи через `q`. Если всё верно, запиши таблицу через `w`.
 
-Задай имена только двум новым номерам, которые видны в `fdisk -l`.
+После записи таблицы укажи пути двух новых разделов из `fdisk -l`. Сверь с номерами, которые только что создал.
 
 ```bash
 udevadm settle
 fdisk -l "$disk"
-read -r -p 'Номер нового ESP: ' esp_num
-read -r -p 'Номер нового LUKS-раздела: ' crypt_num
-
-nixos_host=zen
-nixos_user=k2tref
-vg="$nixos_host-nix"
-mapper="$nixos_host-crypt"
-label_prefix=$(printf '%s' "$nixos_host" | tr '[:lower:]' '[:upper:]')
+read -r -p 'Путь нового ESP: ' esp
+read -r -p 'Путь нового раздела LUKS: ' cryptpart
+lsblk -o PATH,PKNAME,PARTN,SIZE,TYPE,FSTYPE,MOUNTPOINTS -- "$esp" "$cryptpart"
+esp_num=$(lsblk -dnro PARTN -- "$esp")
 ```
-
-Выполняй следующий блок только после проверки, что номера различаются и относятся к новым разделам.
-
-```bash
-sfdisk --part-label "$disk" "$esp_num" "$nixos_host-esp"
-sfdisk --part-label "$disk" "$crypt_num" "$nixos_host-crypt"
-udevadm settle
-
-esp=$(readlink -e "/dev/disk/by-partlabel/$nixos_host-esp")
-cryptpart=$(readlink -e "/dev/disk/by-partlabel/$nixos_host-crypt")
-lsblk -o PATH,PKNAME,PARTN,SIZE,TYPE,FSTYPE,PARTLABEL,MOUNTPOINTS -- "$disk"
-printf 'ESP: %s\nLUKS: %s\n' "$esp" "$cryptpart"
-```
-
-Перед форматированием сверь, что оба пути непустые, разные, принадлежат выбранному диску и совпадают с двумя новыми номерами. При повторяющихся GPT-именах возьми пути напрямую из таблицы и перепроверь номера. FAT-метка вида `ZEN-EFI` должна укладываться в 11 символов.
 
 ## 5. Форматировать и создать LUKS/LVM
 
-Команды ниже форматируют **только проверенные новые разделы**. `cryptsetup` попросит отдельную парольную фразу LUKS. [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup/-/wikis/home) · [Btrfs](https://btrfs.readthedocs.io/en/latest/mkfs.btrfs.html)
+Сверь, что оба раздела принадлежат выбранному диску и совпадают с двумя новыми номерами. Если в live-среде уже есть маппер `cryptroot` или группа `vg` на другом диске, выясни, какому диску они принадлежат, прежде чем продолжать. [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup/-/wikis/home) · [Btrfs](https://btrfs.readthedocs.io/en/latest/mkfs.btrfs.html)
 
 ```bash
-mkfs.fat -F 32 -n "$label_prefix-EFI" "$esp" &&
-  cryptsetup luksFormat --type luks2 --label "$label_prefix-CRYPT" "$cryptpart" &&
-  cryptsetup open "$cryptpart" "$mapper"
+disk_name=$(lsblk -dnro KNAME -- "$disk")
+[[ -b $esp && -b $cryptpart && ! $esp -ef $cryptpart && -n $esp_num ]] &&
+  [[ $(lsblk -dnro PKNAME -- "$esp") == "$disk_name" &&
+     $(lsblk -dnro PKNAME -- "$cryptpart") == "$disk_name" ]] &&
+  mkfs.fat -F 32 "$esp" &&
+  cryptsetup luksFormat --type luks2 "$cryptpart" &&
+  cryptsetup open "$cryptpart" cryptroot
 ```
+
+Проверь командой `lsblk "$cryptpart"`, что `cryptroot` находится под выбранным LUKS-разделом. Затем создай тома по [руководствам LVM](https://man7.org/linux/man-pages/man8/vgcreate.8.html) и [lvcreate](https://man7.org/linux/man-pages/man8/lvcreate.8.html).
 
 ```bash
 read -r -p 'Размер swap LV, например 16G: ' swap_size
 
-pvcreate "/dev/mapper/$mapper" &&
-  vgcreate "$vg" "/dev/mapper/$mapper" &&
-  lvcreate -L "$swap_size" -n swap "$vg" &&
-  lvcreate -l 100%FREE -n main "$vg" &&
-  mkswap -L "$label_prefix-SWAP" "/dev/$vg/swap" &&
-  mkfs.btrfs -L "$label_prefix-MAIN" "/dev/$vg/main"
+pvcreate /dev/mapper/cryptroot &&
+  vgcreate vg /dev/mapper/cryptroot &&
+  lvcreate -L "$swap_size" -n swap vg &&
+  lvcreate -l 100%FREE -n root vg &&
+  mkswap /dev/vg/swap &&
+  mkfs.btrfs /dev/vg/root
 
-lvs -o vg_name,lv_name,lv_size,devices "$vg"
+lvs -o vg_name,lv_name,lv_size,devices vg
 ```
 
 ## 6. Создать подтома и смонтировать систему
 
 ```bash
-mount -o subvolid=5,compress=zstd "/dev/$vg/main" /mnt &&
+mount -o subvolid=5,compress=zstd /dev/vg/root /mnt &&
   btrfs subvolume create /mnt/root &&
   btrfs subvolume create /mnt/home &&
   btrfs subvolume create /mnt/nix &&
@@ -163,12 +150,12 @@ mount -o subvolid=5,compress=zstd "/dev/$vg/main" /mnt &&
 ```
 
 ```bash
-mount -o subvol=root,compress=zstd "/dev/$vg/main" /mnt &&
+mount -o subvol=root,compress=zstd /dev/vg/root /mnt &&
   mkdir -p /mnt/{boot,home,nix} &&
-  mount -o subvol=home,compress=zstd "/dev/$vg/main" /mnt/home &&
-  mount -o subvol=nix,compress=zstd "/dev/$vg/main" /mnt/nix &&
+  mount -o subvol=home,compress=zstd /dev/vg/root /mnt/home &&
+  mount -o subvol=nix,compress=zstd /dev/vg/root /mnt/nix &&
   mount -o umask=077 "$esp" /mnt/boot &&
-  swapon "/dev/$vg/swap"
+  swapon /dev/vg/swap
 
 findmnt -R /mnt
 swapon --show
@@ -178,32 +165,20 @@ swapon --show
 
 ## 7. Подготовить конфиги
 
-Перенеси актуальную копию репозитория в `/mnt/etc/nixos` со второго носителя или клонируй Git-ветку с папками `system/` и `home/`. При необходимости Git можно получить через `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#git`.
+Перенеси актуальную копию репозитория в `/mnt/etc/nixos` со второго носителя или клонируй ветку с новой структурой. Если команды `git` в live-среде нет, открой оболочку с Git и продолжи в ней: `nix --extra-experimental-features 'nix-command flakes' shell github:NixOS/nixpkgs/nixos-26.11#git -c bash`.
 
 ```bash
 # Пример для опубликованной ветки. Подставь её имя.
 git clone --branch ИМЯ_ВЕТКИ https://github.com/Nhrust/nixos-config.git /mnt/etc/nixos
 cd /mnt/etc/nixos
-test -f system/system.nix && test -f home/home.nix
+test -f system/configuration.nix && test -f home/home.nix
 ```
 
-Скопируй `config/configuration.example.nix` в `config/configuration.nix` и укажи параметры машины. На общей с Arch машине выставь `efiCanTouchVariables = false`. Limine запишет файлы на новый ESP, а EFI-запись создадим вручную под отдельным именем. Это важно, потому что штатный установщик ищет имеющуюся запись с именем `Limine` и может её заменить. [Установщик Limine в Nixpkgs](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/system/boot/loader/limine/limine-install.py)
+Создай локальный файл машины. Задай в нём имя компьютера и пользователя. Шаблон использует ручную регистрацию отдельной записи UEFI. `efiCanTouchVariables = false` позволяет Limine установить файлы на новый ESP, а запись мы создадим после установки. [Установщик Limine в Nixpkgs](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/modules/system/boot/loader/limine/limine-install.py)
 
-```nix
-{
-  hostName = "zen";
-  username = "k2tref";
-  consoleFont = "ter-116n";
-  git = {
-    name = "";
-    email = "";
-  };
-
-  extraGroups = [ "wheel" "networkmanager" ];
-  efiCanTouchVariables = false;
-  systemStateVersion = "26.11";
-  homeStateVersion = "26.11";
-}
+```bash
+cp -n config/machine.example.nix config/machine.nix
+nano config/machine.nix
 ```
 
 Сгенерируй описание оборудования. Если файл уже есть, сначала сохрани нужные локальные настройки.
@@ -217,10 +192,12 @@ cryptsetup luksUUID "$cryptpart"
 Внутрь сгенерированного модуля добавь запись с реальным UUID **внешнего** раздела LUKS. При LVM поверх LUKS генератор может не добавить её сам.
 
 ```nix
-boot.initrd.luks.devices."zen-crypt".device = "/dev/disk/by-uuid/<UUID-LUKS>";
+boot.initrd.luks.devices.cryptroot.device = "/dev/disk/by-uuid/<UUID-LUKS>";
 ```
 
-В `config/hardware-configuration.nix` проверь четыре точки монтирования, Btrfs-подтома и `swapDevices`. В `swapDevices` должен остаться только LV новой системы. `boot.resumeDevice` из `system/storage.nix` уже указывает на `/dev/zen-nix/swap` по имени хоста. [Исходник генератора NixOS](https://github.com/NixOS/nixpkgs/blob/8ffbc60b79e394393670d18a3c9a6b3d72aac6eb/nixos/modules/installer/tools/nixos-generate-config.pl)
+Если генератор уже создал такую запись, проверь UUID. Для `/boot` сверяй UUID нового FAT-раздела. В `swapDevices` оставь только новый дисковый LV. При одном таком устройстве `resume=` берётся из этой же записи. Если используешь несколько дисковых swap-устройств, явно укажи `resumeDevice` в `config/machine.nix`. [Исходник генератора NixOS](https://github.com/NixOS/nixpkgs/blob/dd3cfcafd3168dacca0c76edcb40f60247041ade/nixos/modules/installer/tools/nixos-generate-config.pl)
+
+Для клавиатуры с ранней подсветкой есть необязательный блок `earlyKeyboardBacklight`. Это настройка этого репозитория: служба systemd в initrd запускается до запроса LUKS и выставляет уровень через интерфейс LED ядра. Заполняй блок только для устройства с известным именем LED и драйвером. [systemd.unit](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html) · [Интерфейс LED ядра](https://docs.kernel.org/leds/leds-class.html)
 
 ## 8. Собрать и установить
 
@@ -236,47 +213,55 @@ nix --extra-experimental-features 'nix-command flakes' build \
 nixos-install --flake 'path:/mnt/etc/nixos#machine' --no-root-passwd
 ```
 
-После успешной установки назначь пароль учётной записи, который понадобится для первого входа в TTY.
+После установки введи имя пользователя из `config/machine.nix` и назначь ему пароль. Команда проверит наличие учётной записи в установленной системе.
 
 ```bash
-nixos-enter --root /mnt -c "passwd $nixos_user"
+read -r -p 'Пользователь из config/machine.nix: ' nixos_user
+if [[ $nixos_user =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+  nixos-enter --root /mnt -c "getent passwd '$nixos_user' && passwd '$nixos_user'"
+fi
 ```
 
 ## 9. Добавить запись UEFI и перезагрузиться
 
-Убедись, что файл Limine есть на новом ESP и прежняя запись Arch на месте.
+Убедись, что файл Limine есть на новом ESP. При установке рядом проверь также прежние записи UEFI.
 
 ```bash
-findmnt /mnt/boot
-ls -l /mnt/boot/efi/limine/BOOTX64.EFI
+findmnt --mountpoint /mnt/boot
+test -f /mnt/boot/EFI/limine/BOOTX64.EFI
+grep -m1 'cmdline:' /mnt/boot/limine/limine.conf
 efibootmgr -v
 ```
 
-Создай запись под **уникальным именем** для NixOS. `--create` добавит её в порядок загрузки UEFI. Arch останется доступен через меню прошивки. Если запись с таким именем уже есть, сначала проверь её раздел и путь. [Руководство efibootmgr](https://github.com/rhboot/efibootmgr)
+Сверь `resume=` в первой записи Limine с дисковым swap из `swapon --show`. Если указано другое устройство, исправь `swapDevices` или явный `resumeDevice` и повтори установку до перезагрузки.
+
+Создай запись `NixOS` в меню прошивки. `--create` добавит её в порядок загрузки UEFI. Имеющиеся системы останутся доступны через меню прошивки. Если запись с таким именем уже есть, сначала проверь её раздел и путь. [Руководство efibootmgr](https://github.com/rhboot/efibootmgr)
 
 ```bash
 efibootmgr --create --disk "$disk" --part "$esp_num" \
-  --label "NixOS $nixos_host" --loader '\EFI\limine\BOOTX64.EFI'
+  --label NixOS --loader '\EFI\limine\BOOTX64.EFI'
 
 efibootmgr -v
 ```
 
-После проверки обеих EFI-записей отключи новый swap, размонтируй дерево и закрой контейнер.
+После проверки новой EFI-записи отключи новый swap, размонтируй дерево и закрой контейнер.
 
 ```bash
 cd /
-swapoff "/dev/$vg/swap" &&
+swapoff /dev/vg/swap &&
   umount -R /mnt &&
-  vgchange -an "$vg" &&
-  cryptsetup close "$mapper" &&
+  vgchange -an vg &&
+  cryptsetup close cryptroot &&
   reboot
 ```
 
-Убери флешку при перезагрузке. В меню UEFI можно явно выбрать `NixOS zen`. На первом запуске ожидаются запрос парольной фразы LUKS и вход `k2tref` в TTY. Standalone Home Manager активируется отдельно после входа.
+Убери флешку при перезагрузке. В меню UEFI выбери запись NixOS. На первом запуске ожидаются запрос парольной фразы LUKS и приглашение входа в TTY. Standalone Home Manager активируется отдельно после входа.
 
 ## Первая активация Home Manager
 
-После первого входа выполни команды под своим пользователем. Создай рабочую копию в домашней папке из того же дерева, которым устанавливалась система. Копия включает локальные `config/configuration.nix` и `config/hardware-configuration.nix`.
+После первого входа выполни команды под своим пользователем. Если нужно подключить Wi‑Fi, выбери сеть через `nmcli device wifi list` и подключись командой `nmcli --ask device wifi connect "ИМЯ_СЕТИ"`. Проверь DNS через `getent hosts github.com`. [NetworkManager](https://www.networkmanager.dev/docs/api/latest/nmcli-examples.html)
+
+Создай рабочую копию в домашней папке из того же дерева, которым устанавливалась система. Копия включает локальные `config/machine.nix` и `config/hardware-configuration.nix`.
 
 ```bash
 repo="$HOME/nixos-config"
@@ -285,16 +270,14 @@ test ! -e "$repo" && test ! -L "$repo" &&
   sudo chown -R -- "$(id -u):$(id -g)" "$repo"
 ```
 
-Если каталог уже есть, сначала сверь его содержимое и перенеси только недостающие локальные файлы. Дальше и системную сборку, и Home Manager запускай из этой рабочей копии. В `config/configuration.nix` можно заполнить `git.name` и `git.email`. `consoleFont` задаёт имя PSF-шрифта из пакетов системной консоли.
+Если каталог уже есть, сначала сверь его содержимое и перенеси только недостающие локальные файлы. Дальше и системную сборку, и Home Manager запускай из этой рабочей копии. В `config/machine.nix` можно заполнить `git.name` и `git.email`. `consoleFont` задаёт имя PSF-шрифта из пакетов системной консоли.
 
 ```bash
 cd "$HOME/nixos-config" &&
-  activation=$(nix build --no-link --no-update-lock-file --print-out-paths \
-    'path:.#homeConfigurations.user.activationPackage') &&
-  "$activation/activate"
+  nix run 'path:.#home-manager' -- switch --flake 'path:.#user'
 ```
 
-Выйди из сессии и войди снова, чтобы интерактивный вход перешёл из Bash в Fish. [Standalone Home Manager](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
+Команда запускает Home Manager из ревизии в `flake.lock` и применяет профиль `user`. Выйди из сессии и войди снова, чтобы интерактивный вход перешёл из Bash в Fish. [Standalone Home Manager](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
 
 ## Проверка после первой загрузки
 
@@ -308,28 +291,31 @@ cd "$HOME/nixos-config" &&
    cat /proc/cmdline
    ```
 
-   Ожидаются ядро 6.18, ESP NixOS в `/boot`, zram и LV `swap`. В командной строке ядра должен быть `resume=/dev/zen-nix/swap`.
+   Ожидаются ядро 6.18 LTS, ESP NixOS в `/boot`, zram и LV `swap`. Устройство в `resume=` должно совпадать с дисковым swap из `swapon --show` с учётом альтернативных имён одного устройства.
 
 2. **TTY.** Открой tmux, проверь `y`, `nvim` и строку сети/заряда. На ноутбуке закрой крышку и открой её снова. TTY должен быть заблокирован, а сессия tmux должна сохраниться. Повтори проверку после трёх минут простоя.
 
 3. **Гибернация.** Сохрани открытые документы, оставь в tmux тестовую сессию и выполни `sudo systemctl hibernate`. Включи машину, разблокируй LUKS и проверь, что прежняя сессия восстановилась и экран защищён блокировкой. [Возобновление systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd-hibernate-resume-generator.html)
 
-4. **SSH/SFTP.** Подключи `zen` к своему tailnet. Вход на `9728` обслуживает системный OpenSSH с паролем пользователя.
+4. **SSH/SFTP.** Подключи машину к своему tailnet. Вход на `9728` обслуживает системный OpenSSH с паролем пользователя.
 
    ```bash
    sudo tailscale up
    sudo tailscale set --ssh=false
    tailscale ip -4
+   tailscale ip -6
+   sudo nft list table inet nixos-fw
    ```
 
    С другого устройства в tailnet подставь полученный адрес:
 
    ```bash
-   ssh -p 9728 k2tref@NIXOS_TAILSCALE_IP
-   sftp -P 9728 k2tref@NIXOS_TAILSCALE_IP
+   ssh -4 -p 9728 alice@TAILSCALE_IPV4
+   ssh -6 -p 9728 alice@TAILSCALE_IPV6
+   sftp -P 9728 alice@TAILSCALE_IPV4
    ```
 
-   Затем повтори SSH по **LAN-адресу** с другого устройства в обычной локальной сети. Ожидай тайм-аут или отказ соединения до аутентификации. Если SSH показывает запрос пароля или `Permission denied`, служба уже достижима по LAN. Для ограничения доступа внутри tailnet дай нужным устройствам grant на TCP 9728. [OpenSSH через Tailscale](https://tailscale.com/docs/reference/ssh-over-tailscale) · [Примеры grants](https://tailscale.com/docs/reference/examples/grants)
+   Подставь своего пользователя вместо `alice`. В таблице nftables проверь `policy drop` для входящих и разрешение `9728/tcp` только на `tailscale0`. Затем повтори SSH по обоим **LAN-адресам** (если в LAN есть IPv6) с другого устройства в обычной локальной сети. Ожидай тайм-аут или отказ соединения до аутентификации. Если SSH показывает запрос пароля или `Permission denied`, служба уже достижима по LAN. Для ограничения доступа внутри tailnet дай нужным устройствам grant на TCP 9728. [OpenSSH через Tailscale](https://tailscale.com/docs/reference/ssh-over-tailscale) · [Двойной стек nftables](https://wiki.nftables.org/wiki-nftables/index.php/Nftables_families) · [Примеры grants](https://tailscale.com/docs/reference/examples/grants)
 
 ## Быстрые команды в TTY
 
@@ -337,7 +323,7 @@ cd "$HOME/nixos-config" &&
 - `Ctrl+R` в Fish открывает поиск по истории через fzf. `rg 'текст' путь` ищет текст в файлах.
 - В tmux нажми `Ctrl+b`, затем `[` для режима копирования. В Vi-режиме `Space` начинает выделение, `Enter` копирует, а `Ctrl+b`, затем `]` вставляет.
 - Neovim при открытии файла возвращает курсор на последнюю позицию. Русский `langmap` позволяет выполнять обычные команды редактора, когда в терминале включена русская раскладка.
-- В панели tmux время идёт после сети и батареи в формате `HH:MM`. `ff` показывает пользователя и хост, ОС, ядро, модель машины, процессор и оболочку.
+- В панели tmux время идёт после сети и батареи в формате `HH:MM`. Fastfetch запускается со штатным выводом. Настройки btop сохраняются из его меню.
 - `zen-doctor` выводит состояние ESP, swap и устройства возобновления, основных служб и свободного места в `/nix`. Запускай его под обычным пользователем. Предупреждения сопровождаются ненулевым кодом выхода.
 
 Если новая система не стартует, смотри [восстановление с флешки](recovery.md).
@@ -358,23 +344,22 @@ nix flake update home-manager home-nixpkgs &&
 
 Для воспроизводимости коммить `flake.lock` с теми ревизиями, которые проверил. Явный `path:` даёт Nix доступ к локальным файлам, исключённым из Git. [NixOS Manual](https://nixos.org/manual/nixos/stable/) · [Home Manager Manual](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
 
-## Добавление приложений
+## Где менять конфиги
 
-Утилиты, которым достаточно установки пакета, добавляй в `config/packages.nix`. Список `system` применяется через `nixos-rebuild switch`, список `home` — через `home-manager switch`. Каждый список использует Nixpkgs своего профиля.
+| Задача | Файл | Как применить |
+|---|---|---|
+| Имя машины, пользователь, группы, настройки Git | `config/machine.nix` | `ns` для системы, `hs` для Git |
+| Оборудование, UUID и точки монтирования | `config/hardware-configuration.nix` | `ns`, затем перезагрузка для изменений загрузки |
+| Локали и раскладка | `config/lang.nix` | `ns` |
+| Системный пакет | `environment.systemPackages` в `system/configuration.nix` | `ns` |
+| Пользовательский пакет | `home.packages` в `home/home.nix` | `hs` |
+| Конфиги Fish, Neovim, tmux | `home/files/` | `hs`, затем перечитать конфиг или перезапустить приложение |
+| Тема или частота обновления btop | Меню btop или `~/.config/btop/btop.conf` | Сохраняет приложение |
+| NetworkManager / Tailscale, SSH, nftables | `system/network.nix`, `system/ssh.nix`, `system/firewall.nix` | `ns` |
 
-```nix
-pkgs:
+Для команд `ns` и `hs` из Fish рабочая копия должна лежать в `~/nixos-config`. Из другого пути используй полные команды из раздела про обновление.
 
-with pkgs;
-{
-  system = [ usbutils ];
-  home = [ jq tree ];
-}
-```
-
-Для приложений со своими настройками создай папку и одноимённый Nix-модуль в `system/apps/` или `home/apps/`. Добавь путь к модулю в `system/apps/system-apps.nix` или `home/apps/home-apps.nix`. Штатный конфиг программы и скрипты храни рядом.
-
-NetworkManager и его диспетчер лежат в `system/apps/networkmanager/`. Входящий SSH/SFTP обслуживает системный OpenSSH, а клиент SSH устанавливает Home Manager. Правила входящего доступа объявлены в `system/firewall.nix`.
+Как оставить два поколения и освободить место, описано в [гайде восстановления](recovery.md#очистка-поколений).
 
 ## Для диска, целиком отданного NixOS
 

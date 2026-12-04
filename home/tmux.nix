@@ -2,12 +2,12 @@
 
 let
   battery = pkgs.writeShellScriptBin "tmux-battery-status" (
-    builtins.readFile ./battery-status.sh
+    builtins.readFile ./files/tmux/battery-status.sh
   );
   status = pkgs.writeShellApplication {
     name = "tmux-status";
     runtimeInputs = [ battery ];
-    text = builtins.readFile ./status.sh;
+    text = builtins.readFile ./files/tmux/status.sh;
   };
 in
 {
@@ -18,6 +18,6 @@ in
     extraConfig = builtins.replaceStrings
       [ "@status@" ]
       [ "${status}/bin/tmux-status" ]
-      (builtins.readFile ./tmux.conf);
+      (builtins.readFile ./files/tmux/tmux.conf);
   };
 }

@@ -3,8 +3,8 @@
 {
   programs.fish = {
     enable = true;
-    shellAbbrs = import ./abbreviations.nix;
-    interactiveShellInit = builtins.readFile ./interactive.fish;
+    shellAbbrs = import ./files/fish/abbreviations.nix;
+    interactiveShellInit = builtins.readFile ./files/fish/interactive.fish;
   };
 
   programs.bash = {
@@ -12,6 +12,6 @@
     initExtra = builtins.replaceStrings
       [ "@fish@" ]
       [ "${config.programs.fish.package}/bin/fish" ]
-      (builtins.readFile ./login.bash);
+      (builtins.readFile ./files/fish/login.bash);
   };
 }
