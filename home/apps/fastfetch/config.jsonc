@@ -1,0 +1,11 @@
+{
+  "logo": { "type": "none" },
+  "modules": [
+    "title",
+    "os",
+    "kernel",
+    "host",
+    "cpu",
+    "shell"
+  ]
+}

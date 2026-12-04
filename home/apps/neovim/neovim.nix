@@ -1,9 +1,13 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   programs.neovim = {
     enable = true;
     plugins = [ pkgs.vimPlugins.nvim-autopairs ];
-    initLua = builtins.readFile ./init.lua;
+    initLua = lib.concatMapStringsSep "\n" builtins.readFile [
+      ./init.lua
+      ./last-position.lua
+      ./langmap.lua
+    ];
   };
 }

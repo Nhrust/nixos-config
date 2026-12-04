@@ -3,6 +3,7 @@
 {
   programs.fish = {
     enable = true;
+    shellAbbrs = import ./abbreviations.nix;
     interactiveShellInit = builtins.readFile ./interactive.fish;
   };
 
