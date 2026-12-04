@@ -1,3 +1,4 @@
+idle_seconds=$1
 stamp=/run/nixos-tty-lock/last-lock
 now=$(date +%s)
 
@@ -14,7 +15,7 @@ if [ -r "$stamp" ]; then
     read -r last_lock < "$stamp" || last_lock=0
 fi
 
-if (( now - last_input >= 180 && now - last_lock >= 180 )); then
+if (( now - last_input >= idle_seconds && now - last_lock >= idle_seconds )); then
     systemctl start --no-block physlock.service
     printf '%s\n' "$now" > "$stamp"
 fi

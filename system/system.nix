@@ -12,6 +12,7 @@ in
     ./firewall.nix
     ./console.nix
     ./power.nix
+    ./tty-lock.nix
   ];
 
   networking.hostName = machine.hostName;

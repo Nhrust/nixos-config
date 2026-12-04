@@ -276,16 +276,62 @@ swapoff "/dev/$vg/swap" &&
 
 ## Первая активация Home Manager
 
-В локальном `config/configuration.nix` заполни `git.name` и `git.email` для авторства коммитов. Токены и ключи в этот файл не нужны. Параметр `consoleFont` задаёт имя PSF-шрифта из пакетов системной консоли.
-
-После входа в установленную систему активируй Home Manager под своим пользователем. Из корня репозитория:
+После первого входа выполни команды под своим пользователем. Создай рабочую копию в домашней папке из того же дерева, которым устанавливалась система. Копия включает локальные `config/configuration.nix` и `config/hardware-configuration.nix`.
 
 ```bash
-nix build 'path:.#homeConfigurations.user.activationPackage' &&
-  ./result/activate
+repo="$HOME/nixos-config"
+test ! -e "$repo" && test ! -L "$repo" &&
+  sudo cp -a -- /etc/nixos "$repo" &&
+  sudo chown -R -- "$(id -u):$(id -g)" "$repo"
 ```
 
-Пользовательские инструменты, включая Fish и Neovim, появятся после этой активации. Чтобы Bash передал вход в Fish, выйди из сессии и войди снова. Подключение устройства к Tailscale выполняется вручную.
+Если каталог уже есть, сначала сверь его содержимое и перенеси только недостающие локальные файлы. Дальше и системную сборку, и Home Manager запускай из этой рабочей копии. В `config/configuration.nix` можно заполнить `git.name` и `git.email`. `consoleFont` задаёт имя PSF-шрифта из пакетов системной консоли.
+
+```bash
+cd "$HOME/nixos-config" &&
+  activation=$(nix build --no-link --no-update-lock-file --print-out-paths \
+    'path:.#homeConfigurations.user.activationPackage') &&
+  "$activation/activate"
+```
+
+Выйди из сессии и войди снова, чтобы интерактивный вход перешёл из Bash в Fish. [Standalone Home Manager](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
+
+## Проверка после первой загрузки
+
+1. **UEFI и диски.** Проверь, что NixOS стартует с новой записи, а Arch по-прежнему запускается из своего пункта UEFI. В NixOS сверь свой ESP, три подтома Btrfs и оба вида swap.
+
+   ```bash
+   uname -r
+   lsblk -o NAME,TYPE,FSTYPE,MOUNTPOINTS
+   findmnt --mountpoint /boot
+   swapon --show
+   cat /proc/cmdline
+   ```
+
+   Ожидаются ядро 6.18, ESP NixOS в `/boot`, zram и LV `swap`. В командной строке ядра должен быть `resume=/dev/zen-nix/swap`.
+
+2. **TTY.** Открой tmux, проверь `y`, `nvim` и строку сети/заряда. На ноутбуке закрой крышку и открой её снова. TTY должен быть заблокирован, а сессия tmux должна сохраниться. Повтори проверку после трёх минут простоя.
+
+3. **Гибернация.** Сохрани открытые документы, оставь в tmux тестовую сессию и выполни `sudo systemctl hibernate`. Включи машину, разблокируй LUKS и проверь, что прежняя сессия восстановилась и экран защищён блокировкой. [Возобновление systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd-hibernate-resume-generator.html)
+
+4. **SSH/SFTP.** Подключи `zen` к своему tailnet. Вход на `9728` обслуживает системный OpenSSH с паролем пользователя.
+
+   ```bash
+   sudo tailscale up
+   sudo tailscale set --ssh=false
+   tailscale ip -4
+   ```
+
+   С другого устройства в tailnet подставь полученный адрес:
+
+   ```bash
+   ssh -p 9728 k2tref@NIXOS_TAILSCALE_IP
+   sftp -P 9728 k2tref@NIXOS_TAILSCALE_IP
+   ```
+
+   Затем повтори SSH по **LAN-адресу** с другого устройства в обычной локальной сети. Ожидай тайм-аут или отказ соединения до аутентификации. Если SSH показывает запрос пароля или `Permission denied`, служба уже достижима по LAN. Для ограничения доступа внутри tailnet дай нужным устройствам grant на TCP 9728. [OpenSSH через Tailscale](https://tailscale.com/docs/reference/ssh-over-tailscale) · [Примеры grants](https://tailscale.com/docs/reference/examples/grants)
+
+Если новая система не стартует, смотри [восстановление с флешки](recovery.md).
 
 ## Раздельное обновление
 
