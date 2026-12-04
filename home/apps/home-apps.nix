@@ -1,3 +1,5 @@
+{ pkgs, ... }:
+
 {
   imports = [
     ./bat/bat.nix
@@ -15,4 +17,6 @@
     ./yazi/yazi.nix
     ./zen-doctor/zen-doctor.nix
   ];
+
+  home.packages = (import ../../config/packages.nix pkgs).home;
 }

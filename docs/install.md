@@ -360,7 +360,19 @@ nix flake update home-manager home-nixpkgs &&
 
 ## Добавление приложений
 
-Для системных приложений используй `system/apps/`, для пользовательских — `home/apps/`. Создай папку программы и одноимённый Nix-модуль, например `home/apps/bat/bat.nix`. Добавь путь к модулю в `system/apps/system-apps.nix` или `home/apps/home-apps.nix`. Простому пакету достаточно `environment.systemPackages` или `home.packages`. Штатный конфиг программы и дополнительные скрипты можно хранить рядом.
+Утилиты, которым достаточно установки пакета, добавляй в `config/packages.nix`. Список `system` применяется через `nixos-rebuild switch`, список `home` — через `home-manager switch`. Каждый список использует Nixpkgs своего профиля.
+
+```nix
+pkgs:
+
+with pkgs;
+{
+  system = [ usbutils ];
+  home = [ jq tree ];
+}
+```
+
+Для приложений со своими настройками создай папку и одноимённый Nix-модуль в `system/apps/` или `home/apps/`. Добавь путь к модулю в `system/apps/system-apps.nix` или `home/apps/home-apps.nix`. Штатный конфиг программы и скрипты храни рядом.
 
 NetworkManager и его диспетчер лежат в `system/apps/networkmanager/`. Входящий SSH/SFTP обслуживает системный OpenSSH, а клиент SSH устанавливает Home Manager. Правила входящего доступа объявлены в `system/firewall.nix`.
 
