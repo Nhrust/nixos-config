@@ -1,0 +1,20 @@
+stamp=/run/nixos-tty/last-lock
+now=$(date +%s)
+
+if systemctl is-active --quiet physlock.service; then
+    printf '%s\n' "$now" > "$stamp"
+    exit 0
+fi
+
+tty=$(active-local-tty) || exit 0
+last_input=$(stat -c %X -- "$tty")
+
+last_lock=0
+if [ -r "$stamp" ]; then
+    read -r last_lock < "$stamp" || last_lock=0
+fi
+
+if (( now - last_input >= 180 && now - last_lock >= 180 )); then
+    systemctl start --no-block physlock.service
+    printf '%s\n' "$now" > "$stamp"
+fi
