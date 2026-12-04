@@ -1,4 +1,4 @@
-{ machine, pkgs, ... }:
+{ config, machine, pkgs, ... }:
 
 {
   imports = [
@@ -18,7 +18,14 @@
     inherit (machine) extraGroups;
   };
 
-  environment.systemPackages = with pkgs; [ git ];
+  environment.systemPackages = [
+    pkgs.git
+    (pkgs.writeShellApplication {
+      name = "prune-generations";
+      runtimeInputs = [ config.nix.package pkgs.coreutils ];
+      text = builtins.readFile ./scripts/prune-generations.sh;
+    })
+  ];
   services.udev.packages = [ pkgs.brightnessctl ];
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];

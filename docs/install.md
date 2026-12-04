@@ -270,7 +270,9 @@ nix run 'path:/etc/nixos#home-manager' -- switch --flake 'path:/etc/nixos#user'
 
 Команда запускает Home Manager из ревизии в `flake.lock` и применяет профиль `user`. Выйди из сессии и войди снова, чтобы интерактивный вход перешёл из Bash в Fish. [Standalone Home Manager](https://nix-community.github.io/home-manager/nix-flakes/standalone.html)
 
-В `system/machine.nix` можно заполнить `git.name` и `git.email`. Домашние настройки приложений читаются из `~/.config`, как обычно.
+В `system/machine.nix` можно хранить имя машины, пользователя, группы, настройки Git и параметры оборудования. В `system/hardware-configuration.nix` хранятся устройства, UUID и точки монтирования. Эти файлы исключены из Git, но `path:/etc/nixos` всё равно передаёт их в Nix store. Пароли, приватные ключи и токены держи вне этого дерева. Например, ключи SSH хранятся в `~/.ssh`, а пароль пользователя задаётся командой `passwd`. [Секреты в Nix](https://nix.dev/manual/nix/stable/store/secrets.html)
+
+Домашние настройки приложений читаются из `~/.config`, как обычно.
 
 ## Проверка после первой загрузки
 
@@ -286,7 +288,7 @@ nix run 'path:/etc/nixos#home-manager' -- switch --flake 'path:/etc/nixos#user'
 
    Ожидаются ядро 6.18 LTS, ESP NixOS в `/boot`, zram и LV `swap`. Устройство в `resume=` должно совпадать с дисковым swap из `swapon --show` с учётом альтернативных имён одного устройства.
 
-2. **TTY.** Открой tmux, проверь `y`, `nvim` и строку сети/заряда. На ноутбуке закрой крышку и открой её снова. TTY должен быть заблокирован, а сессия tmux должна сохраниться. Повтори проверку после трёх минут простоя.
+2. **TTY.** Открой tmux, проверь `y`, `nvim` и строку сети/заряда. На ноутбуке проверь блокировку после закрытия и открытия крышки. Отдельно оставь активный TTY без ввода на три минуты. В обоих случаях попробуй переключиться на другой VT и убедись, что доступ к открытой сессии требует пароль, а процессы в tmux продолжают работать. После разблокировки проверь обычное переключение на другой TTY.
 
 3. **Гибернация.** Сохрани открытые документы, оставь в tmux тестовую сессию и выполни `sudo systemctl hibernate`. Включи машину, разблокируй LUKS и проверь, что прежняя сессия восстановилась и экран защищён блокировкой. [Возобновление systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd-hibernate-resume-generator.html)
 
@@ -308,7 +310,11 @@ nix run 'path:/etc/nixos#home-manager' -- switch --flake 'path:/etc/nixos#user'
    sftp -P 9728 alice@TAILSCALE_IPV4
    ```
 
-   Подставь своего пользователя вместо `alice`. В таблице nftables проверь `policy drop` для входящих и разрешение `9728/tcp` только на `tailscale0`. Затем повтори SSH по обоим **LAN-адресам** (если в LAN есть IPv6) с другого устройства в обычной локальной сети. Ожидай тайм-аут или отказ соединения до аутентификации. Если SSH показывает запрос пароля или `Permission denied`, служба уже достижима по LAN. Для ограничения доступа внутри tailnet дай нужным устройствам grant на TCP 9728. [OpenSSH через Tailscale](https://tailscale.com/docs/reference/ssh-over-tailscale) · [Двойной стек nftables](https://wiki.nftables.org/wiki-nftables/index.php/Nftables_families) · [Примеры grants](https://tailscale.com/docs/reference/examples/grants)
+   Подставь своего пользователя вместо `alice`. В таблице nftables проверь `policy drop` для входящих и разрешение `9728/tcp` только на `tailscale0`.
+
+   В панели Tailscale открой **Access controls** и проверь grants и старые ACL. Для доступа только с выбранных устройств убери или сузь любое правило, которое даёт лишним узлам доступ к этому хосту на `tcp:9728`. Правила складываются, поэтому узкий grant рядом с действующим `allow all` оставит широкий доступ. В policy tests проверь разрешение для выбранного узла и отсутствие разрешения для другого. [Как складываются grants](https://tailscale.com/docs/features/access-control/grants/grants-explained) · [Примеры grants](https://tailscale.com/docs/reference/examples/grants)
+
+   С разрешённого устройства проверь SSH по обоим адресам Tailscale и вход через SFTP. Если есть другой узел, которому доступ не положен, повтори SSH по обоим адресам Tailscale с него. Затем повтори SSH по обычным LAN-адресам с другого устройства без маршрута через Tailscale. Для IPv6 LAN проверь, что у обеих машин есть доступные адреса в этой сети. На запрещённом пути соединение должно закончиться тайм-аутом или отказом до запроса пароля. [OpenSSH через Tailscale](https://tailscale.com/docs/reference/ssh-over-tailscale) · [Двойной стек nftables](https://wiki.nftables.org/wiki-nftables/index.php/Nftables_families)
 
 ## Быстрые команды в TTY
 
@@ -317,7 +323,6 @@ nix run 'path:/etc/nixos#home-manager' -- switch --flake 'path:/etc/nixos#user'
 - В tmux нажми `Ctrl+b`, затем `[` для режима копирования. В Vi-режиме `Space` начинает выделение, `Enter` копирует, а `Ctrl+b`, затем `]` вставляет.
 - Neovim при открытии файла возвращает курсор на последнюю позицию. Русский `langmap` позволяет выполнять обычные команды редактора, когда в терминале включена русская раскладка.
 - В панели tmux время идёт после сети и батареи в формате `HH:MM`. Fastfetch запускается со штатным выводом. Настройки btop сохраняются из его меню.
-- `zen-doctor` выводит состояние ESP, swap и устройства возобновления, основных служб и свободного места в `/nix`. Запускай его под обычным пользователем. Предупреждения сопровождаются ненулевым кодом выхода.
 
 Если новая система не стартует, смотри [восстановление с флешки](recovery.md).
 
@@ -354,7 +359,7 @@ cd /etc/nixos &&
 | NetworkManager, SSH/SFTP через Tailscale, nftables | `system/network.nix`, `system/remote-access.nix`, `system/firewall.nix` | `ns` |
 | Крышка, простой, блокировка и гибернация | `system/power.nix` | `ns` |
 
-`ns` и `hs` берут конфигурацию из `/etc/nixos` независимо от текущего каталога. Как оставить два поколения и освободить место, описано в [гайде восстановления](recovery.md#очистка-поколений).
+`ns` и `hs` берут конфигурацию из `/etc/nixos` независимо от текущего каталога. После успешной пересборки они чистят старые поколения своего профиля. Что сохраняется и как запустить очистку вручную, описано в [гайде восстановления](recovery.md#очистка-поколений).
 
 ## Для диска, целиком отданного NixOS
 

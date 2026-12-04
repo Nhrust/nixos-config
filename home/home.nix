@@ -31,12 +31,6 @@ in
       openssh
       ripgrep
       nerd-fonts.terminess-ttf
-
-      (writeShellApplication {
-        name = "zen-doctor";
-        runtimeInputs = [ coreutils util-linux ];
-        text = builtins.readFile ./zen-doctor.sh;
-      })
     ];
   };
 

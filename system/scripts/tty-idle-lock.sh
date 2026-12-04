@@ -16,6 +16,6 @@ if [ -r "$stamp" ]; then
 fi
 
 if (( now - last_input >= idle_seconds && now - last_lock >= idle_seconds )); then
+    # The next tick records the lock only after the service becomes active.
     systemctl start --no-block physlock.service
-    printf '%s\n' "$now" > "$stamp"
 fi
